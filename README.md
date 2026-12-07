@@ -79,6 +79,22 @@ Theil–Sen 在训练集标准化测量后，从至多 1,500 个确定性子样�
 
 审批发布后，工位管理员输入可预约的车圈件数 `capacity`，按交车倒计时、预留分钟数、工单 ID 依次切分候排工单，返回每种台架的预约量、累计台架分钟、溢出数量和进站复测编号。默认演示包含 150 个实绩和 30 个候排工单，候排横摆大于既有范围的两项应进复测清单。用 `capacity=0` 检查清单为空且保留复测编号。
 
+### 两批合表
+
+早批和晚批都已审批通过又会同时到店时，不要按提交顺序轮询各自的单批清单——先到的批次会占满空位，后到而今晚到期的那批只能拖到明早。改用：
+
+```bash
+GET /api/releases/wheel-bench-reservations?run_ids=<早批>&run_ids=<晚批>&capacity=5
+```
+
+每种批次仍需先通过各自的复核；接口只接受审核通过的运行，同一运行不可重复列出。返回**唯一一份** `items` 最终清单，每项带 `batch`（来源运行的 release ID）、`batch_name`（数据集名称）和 `predicted_bench_minutes`（预测分钟）。此外：
+
+- 空位始终按 `due_hours`、`reservation_minutes`、批次优先级、车圈 ID 排定，**与两批的提交/到达顺序无关**。
+- 批次优先级取决于该批**最早**要交车的那一单：越早越优先，再以批次名称和标识打断平局。空位不足时 `protected_batch` 给出系统优先保住的那批。
+- 同一 `id` 在两个批次中最多占一个空位。几何测量一致的重复车圈合并为一单，取交车更早、预留更长的副本；几何测量互相矛盾的重复车圈两单都不排，转入 `measurement_recheck_ids` 并单列在 `conflicting_duplicate_wheel_ids`。
+- 两个批次的旧单批清单原样保留在 `batches[].previous_plan`，可随时回查；`batches[]` 另给出每批的 `requested`/`allocated`/`deferred` 数量。
+- `capacity=0` 时 `items` 为空，但两批旧清单、重复车圈与复测编号仍然保留。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。
